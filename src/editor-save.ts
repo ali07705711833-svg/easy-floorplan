@@ -47,6 +47,8 @@ export interface CardEditDialog extends AncestorNode {
   _updateDirtyState?: (config: unknown) => void;
   /** Current HA: re-baselines the dirty tracking after a save. */
   _markDirtyStateClean?: () => void;
+  /** Whether HA still sees unsaved edits after comparing the tracked values. */
+  readonly isDirtyState?: boolean;
   /** Older HA: the same thing as a plain flag. */
   _dirty?: boolean;
 }
@@ -137,6 +139,8 @@ export async function applyCardConfig(
       } finally {
         dialog._updateDirtyState(current);
       }
+      // An edit followed by a revert creates a new object with the saved values.
+      if (dialog.isDirtyState === false) return { ok: true };
     }
     return { ok: false, error: "Earlier changes saved. Apply again to save your latest edits." };
   }

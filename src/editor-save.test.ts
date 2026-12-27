@@ -163,7 +163,7 @@ describe("applyCardConfig", () => {
     edit(900);
     const applying = applyCardConfig(dialog);
     edit(1000);
-    await applying;
+    expect((await applying).ok).toBe(false);
     expect(dialog.saved).toEqual([card(900)]);
     expect(dialog._cardConfig).toEqual(card(1000));
     expect(current).toBe(1000);
@@ -173,6 +173,34 @@ describe("applyCardConfig", () => {
     expect(current).not.toBe(baseline);
     edit(900);
     expect(current).toBe(baseline);
+  });
+
+  it.each([900, 1000])("uses HA's dirty state when the width ends at %i during Apply", async (width) => {
+    const card = (width: number) => ({ type: "custom:easy-floorplan-card", width });
+    let baseline = 800;
+    let current = 900;
+    const dialog = {
+      ...makeDialog({ _cardConfig: card(current) }),
+      _updateDirtyState(config: unknown) {
+        current = (config as { width: number }).width;
+      },
+      _markDirtyStateClean() {
+        baseline = current;
+      },
+      get isDirtyState() {
+        return current !== baseline;
+      },
+    };
+
+    const applying = applyCardConfig(dialog);
+    for (const edit of [1000, width]) {
+      dialog._cardConfig = card(edit);
+      dialog._updateDirtyState(dialog._cardConfig);
+    }
+
+    expect((await applying).ok).toBe(width === 900);
+    expect(dialog.saved).toEqual([card(900)]);
+    expect(dialog.isDirtyState).toBe(width !== 900);
   });
 
   it("leaves a reopened dialog alone when the previous save finishes", async () => {
