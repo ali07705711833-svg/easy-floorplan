@@ -3244,7 +3244,11 @@ export class FloorplanCardEditor extends LitElement {
     }
     for (const panel of newPanels) {
       const { targetType, targetId } = panel;
-      if (targetId && (targetType === "area" || targetType === "furniture" || targetType === "roof")) {
+      if (!targetId) continue;
+      if (!targetType) {
+        // Match resolvePanelAnchor's lookup order for panels with only a target ID.
+        panel.targetId = targets.area.get(targetId) ?? targets.furniture.get(targetId) ?? targets.roof.get(targetId) ?? targetId;
+      } else if (targetType === "area" || targetType === "furniture" || targetType === "roof") {
         panel.targetId = targets[targetType].get(targetId) ?? targetId;
       }
     }

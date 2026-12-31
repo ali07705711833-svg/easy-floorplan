@@ -362,7 +362,11 @@ describe("Visual Editor - Callout Panels (issue #234)", () => {
     floor.roofs = [{ id: "top", type: "flat", height: 20, points: floor.areas[0].points }];
     floor.panels!.push(
       { id: "seat", x: 560, y: 160, targetType: "furniture", targetId: "sofa" },
-      { id: "cover", x: 560, y: 340, targetType: "roof", targetId: "top" }
+      { id: "cover", x: 560, y: 340, targetType: "roof", targetId: "top" },
+      { id: "roomById", x: 600, y: 200, targetId: "living_room", showOnlyWhenZoomed: true },
+      { id: "seatById", x: 600, y: 260, targetId: "sofa" },
+      { id: "roofById", x: 600, y: 320, targetId: "top" },
+      { id: "outsideById", x: 600, y: 380, targetId: "hall" }
     );
     cfg.floors!.push({
       ...baseConfig().floors![0], id: "f2", name: "Upper", panels: [],
@@ -392,12 +396,13 @@ describe("Visual Editor - Callout Panels (issue #234)", () => {
     const room = upper().areas[1].id;
     expect(room).not.toBe("living_room");
     expect(upper().items.map((i) => i.planArea)).toEqual([room, room, "Living Room", "hall"]);
-    expect(floorPanels(upper()).map((p) => p.targetId)).toEqual([room, upper().furniture[0].id, upper().roofs![0].id]);
+    const targets = [room, upper().furniture[0].id, upper().roofs![0].id];
+    expect(floorPanels(upper()).map((p) => p.targetId)).toEqual([...targets, ...targets, "hall"]);
     await shortcut("z");
     expect(upper().areas).toHaveLength(1);
     await shortcut("y");
     expect(upper().items[0].planArea).toBe(room);
-    expect(floorPanels(upper())[0].targetId).toBe(room);
+    expect(floorPanels(upper()).map((p) => p.targetId)).toEqual([...targets, ...targets, "hall"]);
   });
 
   it("nudges a selected panel with arrow keys and respects lock", async () => {
