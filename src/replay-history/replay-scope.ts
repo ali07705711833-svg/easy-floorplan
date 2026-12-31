@@ -1,6 +1,6 @@
 import { windowPanes } from "../window-panes";
 import type { FloorplanCardConfig } from "../types";
-import { getFloors } from "../types";
+import { floorPanels, getFloors } from "../types";
 import { cloudCoverEntityOf, itemReadings, moonlightOn } from "../render";
 import { collectConditionEntities } from "../furniture-visibility";
 
@@ -62,6 +62,12 @@ export class ReplayScopeService {
     }
     for (const area of activeFloor.areas) {
       if (area.entity) ids.add(area.entity);
+    }
+    // A sensor can appear only in a panel. Without its history the panel shows the live reading.
+    for (const panel of floorPanels(activeFloor)) {
+      for (const metric of panel.metrics ?? []) {
+        if (metric.entity) ids.add(metric.entity);
+      }
     }
     for (const tracker of activeFloor.trackers) {
       for (const sensor of [tracker.xSensor, tracker.ySensor]) {
