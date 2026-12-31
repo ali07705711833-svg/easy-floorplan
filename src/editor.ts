@@ -2847,6 +2847,7 @@ export class FloorplanCardEditor extends LitElement {
     this._canvasWrap?.focus({ preventScroll: true });
     const pick = this._resolvePick(ev, sel);
     this._selectForPointer(ev, pick);
+    if (isLocked(this._floor(), pick)) return;
     this._drag = {
       primary: pick,
       start: this._toVirtual(ev, false),
