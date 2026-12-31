@@ -214,6 +214,66 @@ describe("HistoryService", () => {
     expect(service.getEvents()).toHaveLength(1);
   });
 
+  it("drops removed attributes even when the player's state stays the same", async () => {
+    const player = "media_player.kitchen";
+    const name = { friendly_name: "Kitchen" };
+    const playing = { ...name, media_title: "Morning news" };
+    const hass = {
+      callApi: async () => [[
+        { entity_id: player, state: "paused", attributes: playing, last_updated: 0 },
+        { state: "paused", attributes: name, last_updated: 30 },
+        { state: "idle", attributes: {}, last_updated: 90 },
+      ]],
+    } as unknown as HomeAssistant;
+    const service = new HistoryService();
+    await service.loadHistory(0, 120, { hass, watched: [player] });
+
+    const attributesAt = (time: number) => service.getStateAt(time).get(player)?.attributes;
+    expect(attributesAt(30)).toEqual(name);
+    expect(attributesAt(90)).toEqual({});
+    expect(attributesAt(29)).toEqual(playing);
+  });
+
+  it("carries omitted attributes across consecutive rows for the same entity only", async () => {
+    const player = "media_player.kitchen";
+    const other = "media_player.hall";
+    const title = { media_title: "Morning news" };
+    const hass = {
+      callWS: async () => ({
+        [player]: [
+          { s: "playing", a: title, lu: 0 },
+          { s: "playing", lu: 10 },
+          { s: "paused", lu: 30 },
+          { s: "playing", lu: 60 },
+          { s: "playing", a: {}, lu: 90 },
+        ],
+        [other]: [{ s: "idle", lu: 0 }],
+      }),
+    } as unknown as HomeAssistant;
+    const service = new HistoryService();
+    await service.loadHistory(0, 120, { hass, watched: [player, other] });
+
+    const events = service.getEvents().filter((event) => event.entityId === player);
+    expect(events.map((event) => event.timestamp)).toEqual([30, 60, 90]);
+    expect(service.getStateAt(60).get(player)?.attributes).toEqual(title);
+    expect(service.getStateAt(60).get(other)?.attributes).toEqual({});
+    expect(service.getStateAt(90).get(player)?.attributes).toEqual({});
+    expect(service.getStateAt(0).get(player)?.attributes).toEqual(title);
+  });
+
+  it("keeps a recorded baseline when every later row repeats it", async () => {
+    const player = "media_player.kitchen";
+    const title = { media_title: "Morning news" };
+    const hass = {
+      callWS: async () => ({ [player]: [{ s: "paused", a: title, lu: 0 }, { s: "paused", lu: 30 }] }),
+    } as unknown as HomeAssistant;
+    const service = new HistoryService();
+    await service.loadHistory(0, 120, { hass, watched: [player] });
+
+    expect(service.getEvents().map((event) => event.timestamp)).toEqual([0]);
+    expect(service.getStateAt(90).get(player)?.attributes).toEqual(title);
+  });
+
   it("reconstructs the latest state for each entity from that entity's ordered history", async () => {
     const loader = vi.fn(async (): Promise<HistoryEventInput[]> => [
       {

@@ -182,7 +182,7 @@ export class HistoryService implements HistoryServiceLike {
   private _normalizeHistoryPayload(history: unknown, start: number, end: number, watchedSet: Set<string>): HistoryEventInput[] {
     type HistoryStateRow = {
       state?: string;
-      attributes?: Record<string, unknown>;
+      attributes: Record<string, unknown>;
       last_updated?: string | number;
       last_changed?: string | number;
     };
@@ -213,14 +213,19 @@ export class HistoryService implements HistoryServiceLike {
     const pushStateRows = (entityId: string, entityRows: unknown[]) => {
       const rows = entityRows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object");
       if (!rows.length) return;
+      let attributes: Record<string, unknown> = {};
       buckets.set(entityId, rows.map((row) => {
         const state = pickValue(row, ["state", "s"]);
-        const attributes = pickValue(row, ["attributes", "a"]);
+        // A supplied snapshot replaces all keys, even when empty. Only omitted attributes carry forward.
+        const snapshot = pickValue(row, ["attributes", "a"]);
+        if (snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)) {
+          attributes = snapshot as Record<string, unknown>;
+        }
         const lastUpdated = pickValue(row, ["last_updated", "lu"]);
         const lastChanged = pickValue(row, ["last_changed", "lc"]);
         return {
           state: typeof state === "string" || typeof state === "number" || typeof state === "boolean" ? String(state) : undefined,
-          attributes: attributes && typeof attributes === "object" ? (attributes as Record<string, unknown>) : undefined,
+          attributes,
           last_updated: typeof lastUpdated === "string" || typeof lastUpdated === "number" ? lastUpdated : undefined,
           last_changed: typeof lastChanged === "string" || typeof lastChanged === "number" ? lastChanged : undefined,
         };
@@ -273,25 +278,6 @@ export class HistoryService implements HistoryServiceLike {
         continue;
       }
 
-      if (states.length === 1) {
-        const only = states[0];
-        const ts = parseHistoryTimestamp(only.last_updated ?? only.last_changed, fallbackIsoTime);
-        if (!Number.isFinite(ts)) {
-          continue;
-        }
-        if (ts < start || ts > end) {
-          continue;
-        }
-        normalized.push({
-          timestamp: ts,
-          entityId,
-          oldState: only.state ?? "unknown",
-          newState: only.state ?? "unknown",
-          attributes: only.attributes ?? {},
-        });
-        continue;
-      }
-
       // Only the first transition needs a baseline for seeks before it.
       const firstIndex = normalized.length;
       for (let index = 1; index < states.length; index += 1) {
@@ -306,7 +292,7 @@ export class HistoryService implements HistoryServiceLike {
           continue;
         }
         const stateChanged = prev.state !== next.state;
-        const attrsChanged = !this._attributesEqual(prev.attributes ?? {}, next.attributes ?? {});
+        const attrsChanged = !this._attributesEqual(prev.attributes, next.attributes);
         if (!stateChanged && !attrsChanged) {
           continue;
         }
@@ -314,12 +300,23 @@ export class HistoryService implements HistoryServiceLike {
           timestamp: nextTs,
           entityId,
           oldState: prev.state ?? "unknown",
-          oldAttributes: normalized.length === firstIndex ? prev.attributes ?? {} : undefined,
+          oldAttributes: normalized.length === firstIndex ? prev.attributes : undefined,
           newState: next.state ?? "unknown",
-          attributes: {
-            ...(prev.attributes ?? {}),
-            ...(next.attributes ?? {}),
-          },
+          attributes: { ...next.attributes },
+        });
+      }
+
+      // A single row or a series of repeats still supplies the recorded baseline.
+      if (normalized.length === firstIndex) {
+        const first = states[0];
+        const ts = parseHistoryTimestamp(first.last_updated ?? first.last_changed, fallbackIsoTime);
+        if (!Number.isFinite(ts) || ts < start || ts > end) continue;
+        normalized.push({
+          timestamp: ts,
+          entityId,
+          oldState: first.state ?? "unknown",
+          newState: first.state ?? "unknown",
+          attributes: first.attributes,
         });
       }
     }
