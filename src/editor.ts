@@ -3231,6 +3231,28 @@ export class FloorplanCardEditor extends LitElement {
       x: p.x + off,
       y: p.y + off,
     }));
+    // Only redirect links within this paste. A panel copied on its own
+    // still points to the original, and the next paste gets its own IDs.
+    const copiedIds = (from: { id: string }[], to: { id: string }[]) =>
+      new Map(from.map(({ id }, i) => [id, to[i].id]));
+    const targets = {
+      area: copiedIds(cb.areas, newAreas),
+      furniture: copiedIds(cb.furniture, newFurn),
+      roof: copiedIds(cb.roofs ?? [], newRoofs),
+    };
+    for (const item of newItems) {
+      if (item.planArea) item.planArea = targets.area.get(item.planArea) ?? item.planArea;
+    }
+    for (const panel of newPanels) {
+      const { targetType, targetId } = panel;
+      if (!targetId) continue;
+      if (!targetType) {
+        // Match resolvePanelAnchor's lookup order for panels with only a target ID.
+        panel.targetId = targets.area.get(targetId) ?? targets.furniture.get(targetId) ?? targets.roof.get(targetId) ?? targetId;
+      } else if (targetType === "area" || targetType === "furniture" || targetType === "roof") {
+        panel.targetId = targets[targetType].get(targetId) ?? targetId;
+      }
+    }
     this._commitFloor({
       walls: [...f.walls, ...newWalls],
       openings: [...f.openings, ...newOpenings],
